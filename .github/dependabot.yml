@@ -1,0 +1,21 @@
+# Dependabot keeps the GitHub Actions used by this fork's workflows current.
+#
+# There is deliberately no npm/pip/etc ecosystem here: ncompress is a C project
+# built with GNU make and no package manager. The only versioned dependencies
+# that Dependabot can meaningfully track are the actions in .github/workflows,
+# so that is all this file declares.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Africa/Nairobi"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "github-actions"

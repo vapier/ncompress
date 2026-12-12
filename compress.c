@@ -941,6 +941,7 @@ compdir(char *dir)
 		unsigned long			 dir_size = strlen(dir);
 		/* The +256 is a lazy optimization. We'll resize on demand. */
 		unsigned long			 size = dir_size + 256;
+		int rderr = 0;
 
 		nptr = malloc(size);
 		if (nptr == NULL)
@@ -958,12 +959,20 @@ compdir(char *dir)
 		if (dirp == NULL)
 		{
 			free(nptr);
-			printf("%s unreadable\n", dir);		/* not stderr! */
+			fprintf(stderr, "%s unreadable\n", dir);		
+			exit_code = 1;
 			return ;
 		}
 
-		while ((dp = readdir(dirp)) != NULL)
+		for (;;)
+	{
+			errno = 0;
+				dp = readdir(dirp);
+				if (dp == NULL)
 		{
+			rderr = errno;
+			break;
+		}
 			if (dp->d_ino == 0)
 				continue;
 
@@ -987,7 +996,13 @@ compdir(char *dir)
 			comprexx(nptr);
   		}
 
-		closedir(dirp);
+		if (rderr != 0)
+	{
+		errno = rderr;
+		perror("readdir");
+		exit_code = 1;
+	}
+	closedir(dirp);
 
 		free(nptr);
 	}

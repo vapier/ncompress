@@ -151,6 +151,27 @@ mv input.new input
 if uncompress input.Z </dev/null; then false; fi
 uncompress -f input.Z
 
+: "### Reject incomplete or unsupported compressed headers before replacing files"
+printf 'existing output\n' >expected-output
+for header in empty invalid short unsupported; do
+	case ${header} in
+		empty) : >bad.Z ;;
+		invalid) printf 'not compressed\n' >bad.Z ;;
+		short) printf '\037\235' >bad.Z ;;
+		unsupported) printf '\037\235\237' >bad.Z ;;
+	esac
+	cp bad.Z expected-input
+	cp expected-output bad
+	if uncompress -f bad.Z; then false; fi
+	cmp expected-input bad.Z
+	cmp expected-output bad
+	rm bad
+	if uncompress -f bad.Z; then false; fi
+	cmp expected-input bad.Z
+	[ ! -e bad ]
+	rm bad.Z
+done
+
 : "### Check empty file names"
 if compress ""; then false; fi
 if uncompress ""; then false; fi

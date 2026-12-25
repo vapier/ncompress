@@ -323,7 +323,8 @@ static void Usage(int);
 static void comprexx(const char *);
 static void compdir(char *);
 static void compress(int, int);
-static void decompress(int, int);
+static int read_decompression_header(int);
+static void decompress(int, int, int);
 static void read_error(void);
 static void write_error(void);
 static void abort_compress(void);
@@ -550,7 +551,11 @@ nextarg:	continue;
 					exit_code = 2;
 			}
 			else
-				decompress(0, 1);
+			{
+				int insize = read_decompression_header(0);
+				if (insize >= 0)
+					decompress(0, 1, insize);
+			}
 		}
 
 		if (recursive && exit_code == -1) {
@@ -588,6 +593,7 @@ comprexx(const char	*fileptr)
 		int				 fdin = -1;
 		int				 fdout = -1;
 		int				 has_z_suffix;
+		int				 insize = 0;
 		char			*tempname;
 		unsigned long	 namesize = strlen(fileptr);
 
@@ -742,6 +748,10 @@ comprexx(const char	*fileptr)
 				goto error;
 	    	}
 
+			/* Validate the input header before opening or removing output. */
+			if (do_decomp && (insize = read_decompression_header(fdin)) < 0)
+				goto cleanup_error;
+
     		if (zcat_flg == 0)
 			{
 				if (access(ofname, F_OK) == 0)
@@ -812,7 +822,7 @@ comprexx(const char	*fileptr)
     		if (do_decomp == 0)
 				compress(fdin, fdout);
     		else
-				decompress(fdin, fdout);
+				decompress(fdin, fdout, insize);
 
 			close(fdin);
 
@@ -920,10 +930,11 @@ comprexx(const char	*fileptr)
 		return;
 
 error:
+		exit_code = 1;
+cleanup_error:
 		free(ofname);
 		ofname = NULL;
 		free(tempname);
-		exit_code = 1;
 		if (fdin != -1)
 			close(fdin);
 		if (fdout != -1)
@@ -1233,36 +1244,13 @@ endlop:			if (fcode.e.ent >= FIRST && rpos < rsize)
 		return;
 	}
 
-/*
- * Decompress stdin to stdout.  This routine adapts to the codes in the
- * file building the "string" table on-the-fly; requiring no table to
- * be stored in the compressed file.  The tables used herein are shared
- * with those of the compress() routine.  See the definitions above.
- */
-
-void
-decompress(int fdin, int fdout)
+/* Read and validate the header before opening the output file. Keep any
+ * payload already read in inbuf for decompress(). */
+static int
+read_decompression_header(int fdin)
 	{
-		char_type *stackp;
-		code_int code;
-		int finchar;
-		code_int oldcode;
-		code_int incode;
-		int inbits;
-		int posbits;
-		int outpos;
-		int insize;
-		int bitmask;
-		code_int free_ent;
-		code_int maxcode;
-		code_int maxmaxcode;
-		int n_bits;
+		int insize = 0;
 		int rsize;
-		int block_mode;
-
-		bytes_in = 0;
-		bytes_out = 0;
-		insize = 0;
 
 		while (insize < 3 && (rsize = read(fdin, inbuf+insize, IBUFSIZ)) > 0)
 			insize += rsize;
@@ -1272,27 +1260,54 @@ decompress(int fdin, int fdout)
 			if (rsize < 0)
 				read_error();
 
-			if (insize > 0)
-			{
-				fprintf(stderr, "%s: not in compressed format\n",
-									(ifname[0] != '\0'? ifname : "stdin"));
-				exit_code = 1;
-			}
-
-			return ;
+			fprintf(stderr, "%s: not in compressed format\n",
+								(ifname[0] != '\0' ? ifname : "stdin"));
+			exit_code = 1;
+			return -1;
 		}
 
 		maxbits = inbuf[2] & BIT_MASK;
-		block_mode = inbuf[2] & BLOCK_MODE;
-
 		if (maxbits > BITS)
 		{
 			fprintf(stderr,
-					"%s: compressed with %d bits, can only handle %d bits\n",
+				"%s: compressed with %d bits, can only handle %d bits\n",
 					(*ifname != '\0' ? ifname : "stdin"), maxbits, BITS);
 			exit_code = 4;
-			return;
+			return -1;
 		}
+
+		return insize;
+	}
+
+/*
+ * Decompress stdin to stdout.  This routine adapts to the codes in the
+ * file building the "string" table on-the-fly; requiring no table to
+ * be stored in the compressed file.  The tables used herein are shared
+ * with those of the compress() routine.  See the definitions above.
+ */
+
+void
+decompress(int fdin, int fdout, int insize)
+	{
+		char_type *stackp;
+		code_int code;
+		int finchar;
+		code_int oldcode;
+		code_int incode;
+		int inbits;
+		int posbits;
+		int outpos;
+		int bitmask;
+		code_int free_ent;
+		code_int maxcode;
+		code_int maxmaxcode;
+		int n_bits;
+		int rsize = insize;
+		int block_mode;
+
+		bytes_in = 0;
+		bytes_out = 0;
+		block_mode = inbuf[2] & BLOCK_MODE;
 
 		maxmaxcode = MAXCODE(maxbits);
 

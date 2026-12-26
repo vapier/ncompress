@@ -891,8 +891,9 @@ comprexx(const char	*fileptr)
 					}
 
 					remove_ofname = 0;
-
-					if (!keep && unlink(ifname))	/* Remove input file */
+					if (exit_code == -1)
+						exit_code = 0;
+					if (!keep && exit_code == 0 && unlink(ifname))	/* Remove input file */
 					{
 						fprintf(stderr, "\nunlink error (ignored) ");
 	    				perror(ifname);
